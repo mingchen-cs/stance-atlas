@@ -3,9 +3,9 @@
   const $ = selector => document.querySelector(selector);
   const byId = new Map(PAPERS.map(p => [p.id, p]));
   const groups = [
-    [2024, '静态人设', ['cola']],
-    [2024, '动态专家池', ['deem']],
-    [2025, '多路径与语用反事实', ['mprf', 'pamr', 'zsmd']],
+    [2024, '静态与动态专家', ['cola', 'deem']],
+    [2025, '多路径、语用与对抗', ['mprf', 'pamr', 'zsmd']],
+    [2025, '幻觉核验、篇章与大小协同', ['mpvstance', 'joa-icl', 'cover']],
     [2026, '认知解耦与自适应算力', ['msme', 'smart-d', PAPERS.find(p => p.shortName.startsWith('Systematic')).id]],
     [2026, '多模态冲突、结构化辩论与 RL 路由', ['mm-stancedet', 'mabpd', 'stanceagent-r1']]
   ];

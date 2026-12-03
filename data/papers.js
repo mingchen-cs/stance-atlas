@@ -122,7 +122,82 @@ window.StanceAtlas = window.StanceAtlas || {};
   mm.rows.splice(1, 0, ['library']);
   mm.dashedMeaning = '外部背景检索';
 
+  const mpvstance = pipeline([
+    stage('', input),
+    stage('1 · 初判与核验规划', node('baseline', 'route', '初始推理与论据', '拟定核验问题')),
+    stage('2 · RAG 多视角核验',
+      node('logic', 'debate', '逻辑一致性核验', '推理与反例'),
+      node('context', 'debate', '语境相关性核验', '背景与目标'),
+      node('facts', 'debate', '事实准确性核验', '事实与专家观点')),
+    stage('3 · 幻觉过滤与裁决', node('revise', 'judge', '交叉复核与纠偏', '滤除幻觉论据')),
+    stage('', io('output', '可靠立场'))
+  ]);
+  mpvstance.height = 320;
+  mpvstance.nodes.push(box(node('knowledge', 'memory', '外部知识库'), 359.8, 277, 140.4, 38));
+  mpvstance.edges.push(edge('knowledge', 'facts', {
+    ...dashed, fromSide: 'top', toSide: 'bottom', label: 'RAG 检索', labelPos: [430, 261], mobileLane: 'left'
+  }));
+  mpvstance.rows.unshift(['knowledge']);
+  const verificationRow = mpvstance.rows.find(row => row.includes('facts'));
+  verificationRow.unshift(verificationRow.pop());
+  mpvstance.dashedMeaning = '外部知识检索';
+
+  const joaIcl = pipeline([
+    stage('', io('input', '长篇新闻 + 社会议题')),
+    stage('1 · 新闻学结构切分', node('parse', 'route', '结构解析器', '标题 / 导语 / 引语 / 结语')),
+    stage('2 · 段落级智能体预测',
+      node('lead', 'expert', '标题与导语', 'Agent 判别'),
+      node('quote', 'expert', '直接引语', 'Agent 判别'),
+      node('conclusion', 'expert', '结语', 'Agent 判别')),
+    stage('3 · 结构化 ICL 聚合', node('icl', 'judge', '主 LLM 上下文综合', '全文、局部标签与示例')),
+    stage('', io('output', '篇章级立场'))
+  ]);
+  joaIcl.height = 300;
+  joaIcl.edges.push(edge('input', 'icl', {
+    fromSide: 'bottom', toSide: 'bottom', via: [[80.2, 275], [597.4, 275]], mobileLane: 'right'
+  }));
+
+  const cover = detail([
+    box(io('input', '批量文本 + 目标'), 12, 110, 110, 54),
+    box(node('context', 'route', '语境重构'), 145, 110, 105, 54),
+    box(node('batch', 'expert', 'LLM 共享批推理', '立场 + 推理依据'), 276, 110, 142, 54),
+    box(node('verify', 'route', 'SLM 一致性核验', '比较两模型立场分布'), 461, 110, 152, 54),
+    box(node('aggregate', 'judge', '一致性加权聚合', '历轮预测'), 680, 222, 160, 54),
+    box(output, 700, 110, 134, 54)
+  ], [
+    edge('input', 'context'), edge('context', 'batch'), edge('batch', 'verify'),
+    edge('verify', 'output', { label: '高一致', labelPos: [656, 122], mobileLane: 'right' }),
+    edge('verify', 'context', {
+      ...dashed, fromSide: 'bottom', toSide: 'bottom', via: [[537, 201], [197.5, 201]],
+      label: '低一致复判', labelPos: [368, 201], mobileLane: 'left'
+    }),
+    edge('verify', 'aggregate', {
+      ...dashed, via: [[648, 137], [648, 249]],
+      label: '持续低一致', labelPos: [648, 211]
+    }),
+    edge('aggregate', 'output', { fromSide: 'top', toSide: 'bottom', via: [[760, 194], [767, 194]] })
+  ], [
+    group('reasoning', '1 · 语境增强与批推理', 138, 71, 287, 101, ['context', 'batch']),
+    group('verification', '2 · 轻量小模型核验', 452, 71, 170, 101, ['verify'])
+  ], [['input'], ['context'], ['batch'], ['verify'], ['aggregate'], ['output']],
+  '低一致样本复判，持续低一致样本回退至加权聚合', 310);
+
   const diagrams = {
+    mpvstance: {
+      card: overview(['io', '文本 + 目标'], ['route', '初判与核验规划', '拟定核验问题'],
+        ['debate', '五步多视角核验', 'RAG 知识锚定'], ['judge', '纠偏终判', '抑制幻觉']),
+      detail: mpvstance
+    },
+    'joa-icl': {
+      card: overview(['io', '长篇新闻 + 议题'], ['route', '新闻学结构切分', '标题/导语/引语'],
+        ['expert', '段落级 Agent', '逐段局部判别'], ['judge', 'ICL 篇章聚合', '文章级立场']),
+      detail: joaIcl
+    },
+    cover: {
+      card: overview(['io', '批量文本 + 目标'], ['expert', 'LLM 共享批推理', '批量立场与解释'],
+        ['route', 'SLM 一致性核验', '比较立场分布'], ['judge', '分流 / 加权聚合', '高一致直出']),
+      detail: cover
+    },
     cola: {
       card: overview(['expert', '三类专家', '语言 · 领域 · 社媒'], ['debate', '三方辩论', '支持 · 反对 · 中立'],
         ['judge', '最终裁决', '汇总分析与辩论']),
@@ -294,6 +369,74 @@ window.StanceAtlas = window.StanceAtlas || {};
   };
 
   window.StanceAtlas.PAPERS = [
+    paper('mpvstance', 'MPVStance', 'MPVStance: Mitigating Hallucinations in Stance Detection with Multi-Perspective Verification',
+      'MPVStance：基于多视角验证抑制立场检测大语言模型幻觉',
+      'ZhaoDan Zhang, Zhao Zhang, Jin Zhang, Hui Xu, Xueqi Cheng',
+      '中国科学院计算技术研究所、中国科学院大学', 2025, 'ACL · Main', 'CCF-A',
+      'ACL 2025 主会长文（Volume 1: Long Papers, pp. 1053–1067），CCF-A 类国际顶会。',
+      [acl('2025.acl-long.53')], true, '核验与幻觉抑制', ['多视角验证', 'RAG 知识锚定', '五步核验'],
+      '大语言模型在立场检测中容易产生貌似合理实则错误的立场幻觉，尤其在缺乏事实背景或面对隐晦修辞时，单次推理容易虚构前提或混淆字面情绪与目标立场。',
+      '先生成初判并规划多视角问题，再用检索增强（RAG）执行核验，交叉复核和修订论据后输出经验证的立场。',
+      [
+        ['初始推理与核验规划', 'LLM 先根据文本和目标给出初步立场及论据，再围绕初判拟定多视角核验问题。'],
+        ['检索增强的多视角核验（MPV）', '用检索证据回答核验问题，覆盖事实准确性、逻辑推理、语境背景、反例、目标相关性、中立性及专家视角。五步流程的第三步是执行核验。'],
+        ['交叉复核、修订与终判', '交叉检查初始回答与核验结果，修订事实或推理错误，再根据已核验的依据生成最终立场。']
+      ],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 经典多目标' }, { name: 'VAST', note: '英文开放域零样本' }],
+      '在 SemEval-2016 与 VAST 上开展零样本、少样本和挑战样本评测。论文报告多视角验证改善了立场检测表现，消融实验检验了各核验环节的贡献。',
+      [
+        ['五步串行核验开销较高', '逐样本规划问题、检索证据和复核会增加延迟与 Token 开销，直白文本也需要经过这套流程。', '置信门控按需核验', '高置信显式样本直通，仅对高熵、含反讽或检索分歧的样本启动完整核验。'],
+        ['强依赖 RAG 检索质量', '外部检索若召回过时、偏颇或无关文档，事实核验可能被错误证据误导。', '检索重排与证据溯源', '按相关性和信源质量重排，标注出处及置信度，允许核验模块拒绝低质量片段。'],
+        ['同源底座自校验盲区', '初始推理与核验共用底座时，可能复现相同的政治偏见或知识盲区。', '异构核验器与外部工具', '用独立的轻量 NLI 模型和事实验证工具分别核查推理与事实。']
+      ],
+      '精读图 1 和第 3 节，跟踪初判、问题规划、RAG 核验、交叉修订、立场生成五步，并与同团队 EMNLP 2025 的 MPRF 对照多路径生成融合与多视角事后核验。',
+      diagrams.mpvstance),
+    paper('joa-icl', 'JoA-ICL', 'Journalism-Guided Agentic In-Context Learning for News Stance Detection',
+      '新闻学结构引导的智能体上下文学习长篇新闻立场检测',
+      'Dahyun Lee, Jonghyeon Choi, Jiyoung Han, Kunwoo Park', '韩国崇实大学（Soongsil University）、KAIST',
+      2025, 'EMNLP · Main', 'CCF-B', 'EMNLP 2025 主会论文（2025.emnlp-main.778），EMNLP 主会属 CCF-B 类国际顶会。',
+      [acl('2025.emnlp-main.778'), arxiv('2507.11049'), 'https://github.com/ssu-humane/K-News-Stance'],
+      true, '篇章与结构代理', ['长篇新闻', '新闻学结构分段', 'Agentic ICL'],
+      '立场检测研究多聚焦英文短文本。长篇新闻的叙事与多方引语可能掩盖媒体通过标题、导语和引语编排传递的篇章立场，直接按全文提示容易漏掉这些线索。',
+      '按新闻学结构提取关键段落，由同一个段落级 LM Agent 判别各段立场，再将局部标签与全文组织成上下文学习提示，由主 LLM 推断文章立场。',
+      [
+        ['新闻学结构切分', '按新闻写作结构抽取标题、导语、直接引语和结语。'],
+        ['段落级 Agent 立场预测', '将各类片段与议题交给独立于主 LLM 的段落级 Agent，分别预测局部立场。主实验使用微调后的 RoBERTa。'],
+        ['结构化上下文聚合（ICL）', '把局部立场标签与全文一起送入主 LLM，结合结构位置和可选少样本示例，推断文章级立场。']
+      ],
+      [{ name: 'K-News-Stance', note: '韩语长篇新闻 · 2,000 篇 / 21,650 个标注片段 / 47 个议题' },
+       { name: 'CheeSE', note: '德语文章级新闻立场 · 跨语种迁移验证' }],
+      '提出首个韩语文章级新闻立场基准 K-News-Stance。段落级 Agent 增强了常规 ICL，消融显示导语贡献最大。论文第 5 节还在德语 CheeSE 上用远程监督验证了迁移效果。',
+      [
+        ['跨文体结构泛化受限', '方法依赖可识别的新闻结构，评论博客、长帖或非倒金字塔文章可能缺少这些线索。', '自适应话语结构解析', '结合修辞结构理论（RST）或论点角色识别，自动发现非新闻长文本的关键论断段。'],
+        ['段落级误判向上级联', '核心引语若被错误归因，例如把受访者的观点当作媒体立场，会干扰文章级判断。', '归因与信源加权机制', '为局部标签标注发言主体和证据权重，区分记者叙述、外部引语与编辑部立场。'],
+        ['迁移证据与分段推理成本', '跨语种实验仅覆盖德语，且缺少原生片段级标注。额外的段落模型训练和推理也增加成本。', '扩展跨语种验证与关键段筛选', '在英、中等长篇新闻基准验证迁移，并筛掉纯背景叙述以减少推理次数。']
+      ],
+      '重点看 K-News-Stance 的片段标注、图 1 的分工和表 4 的段落消融。研究长文本或媒体偏见时，可与 MABPD 对照阅读。',
+      diagrams['joa-icl']),
+    paper('cover', 'CoVer', 'Collaborative Stance Detection via Small-Large Language Model Consistency Verification',
+      'CoVer：基于大小语言模型一致性验证的协同立场检测框架',
+      'Yu Yan, Sheng Sun, Zixiang Tang, Teli Liu, Min Liu', '中国科学院计算技术研究所、国科大、中国人民公安大学、中关村实验室',
+      2025, 'DASFAA · Long', 'CCF-B', 'DASFAA 2025 长文（LNCS），DASFAA 属 CCF-B 类数据库与数据挖掘国际会议；arXiv 预印本 2025 年 2 月。',
+      [arxiv('2502.19954'), '', 'https://github.com/qzqdz/CoVer'], true, '大小模型协同', ['SLM-LLM 协同', '共享语境批推理', '一致性验证'],
+      '逐条调用大模型处理海量文本开销较高，共享语境中的噪声还可能让 LLM 的解释与立场预测不一致。单靠小模型又难以处理隐喻和背景知识。',
+      'LLM 在共享语境中批量生成立场与解释，SLM 从解释独立预测立场并比较两模型的分布。高一致样本直接输出，低一致样本重检，轮次用尽后对历史预测加权聚合。',
+      [
+        ['语境重构与立场增强', '为待测文本补入与目标相关的概念知识并压缩噪声，构造供批量推理使用的语境。'],
+        ['共享语境批量推理（LLM）', '在一个共享提示中同时处理多个文本，分别输出立场预测和解释，摊薄逐样本调用开销。'],
+        ['SLM 一致性核验与加权聚合', 'SLM 从 LLM 的解释预测立场分布，用两模型预测的相似度判定是否直出。低一致样本重新入批，仍未通过时按历轮一致度加权聚合。']
+      ],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 留一目标零样本' },
+       { name: 'P-Stance', note: '英文政坛人物立场 · 留一目标零样本' },
+       { name: 'VAST', note: '英文开放域零样本 · 沿用原划分' }],
+      '在三个零样本基准上兼顾性能与调用次数。论文表 3 报告每条样本平均调用 LLM 0.53–0.54 次，并通过消融检验批推理与一致性核验的贡献。',
+      [
+        ['批内样本相互干扰风险', '同一批包含观点冲突或高度相似的文本时，LLM 可能出现位置偏置或错配标签。', '按语义分批与输出校验', '按目标和长度分批，采用结构化编号，并对批内高熵样本拆批复检。'],
+        ['SLM 核验器能力上限受限', '面对复杂反讽或含隐含前提的解释，小模型可能预测出错误立场，导致和正确的 LLM 判断产生分歧。', '反讽增强蒸馏与分级复核', '用强模型验证过的反讽推理轨迹微调 SLM，对极端分歧样本引入强模型仲裁。'],
+        ['低一致样本依赖既有历史预测', '若各轮 LLM 生成存在共同盲区，加权聚合也可能保留系统性错误。', '外部检索触发补强', '对持续低一致样本触发背景检索或反事实改写（借鉴 PAMR），补充证据后再聚合。']
+      ],
+      '重点读算法 1 的低一致重检和表 3 的消融，并与 Systematic Comparison 对照共享批推理的调用成本。',
+      diagrams.cover),
     paper('cola', 'COLA', 'Stance Detection with Collaborative Role-Infused LLM-Based Agents', '基于角色注入协同大语言模型智能体的立场检测（COLA）',
       'Xiaochong Lan, Chen Gao, Depeng Jin, Yong Li', '清华大学电子工程系 / BNRist', 2024, 'ICWSM', 'CCF-B', 'CCF-B 类人机交互与普适计算顶会，社交计算权威会议。',
       [arxiv('2310.10467')], true, '专家协作', ['角色注入', '多方辩论', '零样本'],
