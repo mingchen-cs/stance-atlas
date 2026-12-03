@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>try { var theme = localStorage.getItem('stance-atlas-theme'); document.querySelector('meta[name="color-scheme"]').content = /^(light|dark)$/.test(theme) ? theme : 'light dark'; } catch (_) {}</script>
+  <title>StanceAtlas · 多智能体立场检测论文典藏馆</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2323594B'/%3E%3Ctext x='16' y='21' fill='white' font-size='14' font-weight='bold' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <script defer src="data/papers.js"></script>
+  <script defer src="js/diagrams.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#collection">跳至论文索引</a>
+  <header class="masthead wrap">
+    <div class="topline">
+      <a class="brand" href="#"><span aria-hidden="true" class="brand-mark">SA</span> StanceAtlas</a>
+      <dl class="stats" id="stats" aria-label="论文统计"></dl>
+      <select id="theme" aria-label="配色主题"><option value="system">跟随系统</option><option value="light">浅色纸本</option><option value="dark">暗夜研读</option></select>
+    </div>
+  </header>
+  <main class="wrap">
+    <h1>多智能体立场检测论文典藏馆</h1>
+    <section class="evolution" aria-labelledby="evolution-title">
+      <div class="section-title"><h2 id="evolution-title">方法演进</h2></div>
+      <ol id="timeline" class="timeline"></ol>
+    </section>
+    <section id="collection" aria-labelledby="collection-title">
+      <div class="section-title"><h2 id="collection-title">论文索引</h2></div>
+      <div class="filters">
+        <div class="chips" id="tier-filter" role="group" aria-label="发表级别"></div>
+        <input id="search" type="search" aria-label="搜索论文" placeholder="搜索作者、数据集、方法">
+      </div>
+      <p id="results" class="results" role="status"></p>
+      <div id="papers" class="paper-grid"></div>
+      <noscript>请启用 JavaScript 查看论文与方法架构。</noscript>
+    </section>
+  </main>
+  <dialog id="reading" class="fullscreen-dossier" closedby="any" aria-labelledby="reading-title"></dialog>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# 仅发布 StanceAtlas 网页静态资源，个人泛读周报与台账保留本地
+digests/
+paper-tracker.md
+.DS_Store
+Thumbs.db

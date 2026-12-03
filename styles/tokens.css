@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#F7F5F0, #111315);
+  --card: light-dark(#FFFFFF, #181B1F);
+  --ink: light-dark(#161618, #EAECEF);
+  --muted: light-dark(#5D5C54, #AEB5BC);
+  --line: light-dark(#E2DDD3, #2A2F37);
+  --wash: light-dark(#EFECE4, #202429);
+  --accent: light-dark(#23594B, #84C8B3);
+  --accent-fill: light-dark(#E6EFE9, #203630);
+  --solid: light-dark(#23594B, #84C8B3);
+  --on-solid: light-dark(#FFFFFF, #111315);
+  --ccf-a: light-dark(#B42318, #F06A5E);
+  --ccf-b: light-dark(#1B4D89, #6AA8F0);
+  --findings: light-dark(#2C4A6E, #8BB4E0);
+  --sci: light-dark(#1B6B5A, #4EC4A8);
+  --preprint: light-dark(#9A5B13, #E2A854);
+  --defect: light-dark(#962C24, #F7988E);
+  --defect-fill: light-dark(#FAEFEB, #332322);
+  --improvement: light-dark(#215F49, #92D7BB);
+  --improvement-fill: light-dark(#EAF3EC, #21342C);
+  --edge: light-dark(#83938A, #738981);
+  --node: light-dark(#FFFFFF, #20272A);
+  --diagram-io: light-dark(#6B7774, #A4B4B0);
+  --diagram-memory: light-dark(#665083, #C4AAE8);
+  --diagram-memory-fill: light-dark(#F3ECFA, #312740);
+  --diagram-expert: light-dark(#257366, #78C9B7);
+  --diagram-expert-fill: light-dark(#E7F3EF, #203632);
+  --diagram-route: light-dark(#91621E, #E3B774);
+  --diagram-route-fill: light-dark(#FBF0DC, #3A2F1E);
+  --diagram-debate: light-dark(#A4483B, #F19D8D);
+  --diagram-debate-fill: light-dark(#F9EBE6, #3F2825);
+  --diagram-judge: light-dark(#345D8E, #99BBF0);
+  --diagram-judge-fill: light-dark(#EAF1FA, #25354E);
+  --diagram-stage: light-dark(#756E61, #ACA397);
+  --diagram-stage-fill: light-dark(#F7F4ED, #282B30);
+  --diagram-edge: light-dark(#545E60, #B8C3C8);
+  --diagram-condition-fill: light-dark(#FFFFFF, #171B20);
+  --overlay: light-dark(#211F1AB0, #08090BC4);
+  --serif: "Iowan Old Style", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", SimSun, Georgia, serif;
+  --latin: "Iowan Old Style", Georgia, serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }

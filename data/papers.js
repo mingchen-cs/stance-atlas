@@ -1,0 +1,432 @@
+window.StanceAtlas = window.StanceAtlas || {};
+(() => {
+  const tiers = {
+    'CCF-A': 'CCF-A', 'CCF-B': 'CCF-B', Findings: 'Findings', SCI: 'SCI 期刊', Preprint: 'arXiv 预印本'
+  };
+  const arxiv = id => `https://arxiv.org/abs/${id}`;
+  const acl = id => `https://aclanthology.org/${id}/`;
+  function paper(id, shortName, titleEn, titleZh, authors, affiliation, year, venue, ccfTier, ccfNote,
+    links, isCore, paradigm, paradigmTags, painPoints, mechanismSummary, mechanismStages, datasets,
+    keyFindings, issues, skimmingGuide, diagram) {
+    const limitationsAndImprovements = issues.map(([defectTitle, defectDetail, improvementTitle, improvementDetail]) =>
+      ({ defectTitle, defectDetail, improvementTitle, improvementDetail }));
+    return { id, shortName, titleEn, titleZh, authors, affiliation, year, venue, ccfTier, ccfLabel: tiers[ccfTier],
+      ccfNote, links: { paper: links[0], arxiv: links[1] || (links[0].includes('arxiv.org') ? links[0] : ''), code: links[2] || '' },
+      isCore, paradigm, paradigmTags, painPoints, mechanismSummary,
+      mechanismStages: mechanismStages.map(([title, ...steps]) => ({ title, steps })),
+      datasets, keyFindings, limitationsAndImprovements, skimmingGuide,
+      diagram };
+  }
+
+  const node = (id, kind, label, sub = '') => ({ id, kind, label, sub });
+  const box = (item, x, y, w, h = 50) => ({ ...item, x, y, w, h });
+  const edge = (from, to, options = {}) => ({ from, to, ...options });
+  const group = (id, title, x, y, w, h, members, tone = 'stage') =>
+    ({ id, title, x, y, w, h, members, tone });
+  const junction = (id, x, y) => box(node(id, 'junction', ''), x, y, 0, 0);
+  const io = (id, label, sub) => node(id, 'io', label, sub);
+  const input = io('input', '文本 + 目标');
+  const output = io('output', '最终立场');
+  const stage = (title, ...items) => ({ title, items });
+  const dashed = { style: 'dashed' };
+  const vertical = { fromSide: 'bottom', toSide: 'top' };
+
+  function overview(...steps) {
+    const gap = 22;
+    const w = (520 - 16 - (steps.length - 1) * gap) / steps.length;
+    const nodes = steps.map(([kind, label, sub], i) =>
+      box(node('step' + i, kind, label, sub), 8 + i * (w + gap), 37, w, 70));
+    return { width: 520, height: 144, nodes, groups: [],
+      edges: nodes.slice(1).map((item, i) => edge(nodes[i].id, item.id)) };
+  }
+
+  // A fan-in and a fan-out each use one trunk, even when both stages are parallel.
+  function pipeline(stages) {
+    const width = 860, height = 286, gap = 32;
+    const w = (width - 20 - (stages.length - 1) * gap) / stages.length;
+    const nodes = [], edges = [], groups = [], rows = [];
+    stages.forEach(({ title, items }, i) => {
+      const x = 10 + i * (w + gap);
+      const ids = items.map(item => item.id);
+      const spread = items.length > 1;
+      nodes.push(...items.map((item, j) => box(item, x, 115 + (j - (items.length - 1) / 2) * 74, w, 56)));
+      if (title) groups.push(group('stage' + i, title, x - 5, spread ? 7 : 77,
+        w + 10, spread ? 247 : 101, ids));
+      if (i) {
+        const prior = stages[i - 1].items.map(item => item.id);
+        const join = 'join' + i, split = 'split' + i;
+        if (prior.length > 1) {
+          nodes.push(junction(join, x - 23, 143));
+          edges.push(...prior.map(id => edge(id, join, { noArrow: true })));
+          rows.push([join]);
+        }
+        if (ids.length > 1) {
+          nodes.push(junction(split, x - 9, 143));
+          rows.push([split]);
+        }
+        edges.push(edge(prior.length > 1 ? join : prior[0], ids.length > 1 ? split : ids[0],
+          ids.length > 1 ? { noArrow: true } : {}));
+        if (ids.length > 1) edges.push(...ids.map(id => edge(split, id)));
+      }
+      rows.push(ids);
+    });
+    return { width, height, nodes, edges, groups, rows };
+  }
+
+  const detail = (nodes, edges, groups, rows, dashedMeaning, height = 300) =>
+    ({ width: 860, height, nodes, edges, groups, rows, dashedMeaning });
+
+  const cola = pipeline([
+    stage('', io('input', '推文 + 目标')),
+    stage('1 · 多维文本分析', node('ling', 'expert', '语言学家', '句法与修辞'),
+      node('domain', 'expert', '领域专家', '事件与术语'), node('social', 'expert', '社媒老手', '平台语境与俚语')),
+    stage('2 · 推理增强辩论', node('favor', 'debate', '支持辩手', 'Favor'),
+      node('against', 'debate', '反对辩手', 'Against'), node('neutral', 'debate', '中立辩手', 'Neutral')),
+    stage('3 · 立场裁决', node('judge', 'judge', '最终决策者', 'Final Decision-Maker')),
+    stage('', output)
+  ]);
+  cola.height = 314;
+  cola.nodes.forEach(item => { item.y += 28; });
+  cola.groups.forEach(item => { item.y += 28; });
+  Object.assign(cola.edges.find(e => e.from === 'join2' && e.to === 'split2'),
+    { label: '分析洞察', labelPos: [343, 296], labelLeader: [335.4, 245] });
+  cola.edges.push(edge('join2', 'judge', {
+    toSide: 'top', via: [[335.4, 17], [604.4, 17]],
+    label: '专家分析直送裁决', labelPos: [466, 17], mobileLane: 'right'
+  }));
+
+  const mprf = pipeline([
+    stage('', input),
+    stage('1 · 多视角生成', node('path1', 'expert', '视角路径 1', '目标语境分析'),
+      node('path2', 'expert', '视角路径 2', '情感与证据'), node('pathK', 'expert', '视角路径 K', '互补推理')),
+    stage('2 · 动态评估与优化', node('critic', 'route', 'LLM Critic', '评分与路径优化')),
+    stage('3 · 加权融合', node('fusion', 'judge', '证据级加权聚合')),
+    stage('', io('output', '立场 + 解释'))
+  ]);
+  Object.assign(mprf.edges.find(e => e.from === 'critic'),
+    { label: '权重 w1…wk', labelPos: [519, 187], labelLeader: [519, 143] });
+
+  const mm = pipeline([
+    stage('', io('input', '图像 + 文本 + 目标')),
+    stage('1 · 检索增强', node('retrieve', 'route', '上下文锚定')),
+    stage('2 · 多模态专精解耦', node('text', 'expert', '文本分析 Agent'),
+      node('vision', 'expert', '视觉语义 Agent'), node('conflict', 'expert', '跨模态冲突', 'Agent')),
+    stage('3 · 推理增强辩论', node('argue', 'debate', '多方交叉举证')),
+    stage('4 · 自省与裁决', node('judge', 'judge', '幻觉与偏见复核')),
+    stage('', io('output', '多模态立场'))
+  ]);
+  mm.nodes.push(box(node('library', 'memory', '外部背景库'), 155, 222, 116));
+  mm.edges.push(edge('library', 'retrieve', {
+    ...dashed, fromSide: 'top', toSide: 'bottom', label: '背景检索', labelPos: [211, 201]
+  }));
+  mm.rows.splice(1, 0, ['library']);
+  mm.dashedMeaning = '外部背景检索';
+
+  const diagrams = {
+    cola: {
+      card: overview(['expert', '三类专家', '语言 · 领域 · 社媒'], ['debate', '三方辩论', '支持 · 反对 · 中立'],
+        ['judge', '最终裁决', '汇总分析与辩论']),
+      detail: cola
+    },
+    deem: {
+      card: overview(['expert', '专家生成', '示范样本'], ['memory', '经验专家库', '准确率 × 频次过滤'],
+        ['route', '半参数检索', 'Top-K 适配专家'], ['judge', '协同推理', '多视角裁决']),
+      detail: detail([
+        box(io('demo', '示范样本'), 38, 53, 130), box(node('generate', 'expert', '动态专家生成'), 222, 53, 145),
+        box(node('filter', 'route', '可靠性过滤', '准确率 × 频次'), 434, 53, 150),
+        box(node('memory', 'memory', '经验专家记忆库'), 652, 49, 157, 58),
+        box(io('input', '新文本 + 目标'), 38, 213, 130),
+        box(node('retrieve', 'route', '半参数检索', 'Top-K 适配专家'), 222, 213, 145),
+        box(node('reason', 'judge', '多视角协同推理'), 434, 213, 150), box(output, 652, 213, 157)
+      ], [
+        edge('demo', 'generate'), edge('generate', 'filter'), edge('filter', 'memory'),
+        edge('input', 'retrieve'), edge('retrieve', 'reason'), edge('reason', 'output'),
+        edge('memory', 'retrieve', { ...dashed, ...vertical, via: [[731, 145], [294.5, 145]],
+          label: 'Top-K 检索', labelPos: [517, 145] })
+      ], [
+        group('offline', '离线构建 · 经验专家池', 16, 12, 828, 104, ['demo', 'generate', 'filter', 'memory'], 'offline'),
+        group('online', '在线半参数推理', 16, 170, 828, 107, ['input', 'retrieve', 'reason', 'output'], 'online')
+      ], [['demo'], ['generate'], ['filter'], ['memory'], ['input'], ['retrieve'], ['reason'], ['output']], '半参数检索')
+    },
+    mprf: {
+      card: overview(['expert', '多视角生成', '并行推理路径'], ['route', 'Critic 评估', '动态评分与优化'],
+        ['judge', '加权融合', '立场 + 可解释证据']),
+      detail: mprf
+    },
+    pamr: {
+      card: overview(['expert', '语言解析', '规范化主张'], ['debate', '并行双路', 'NLI + 反事实'],
+        ['judge', '稳定性融合', '标签 / 保守弃权']),
+      detail: detail([
+        box(io('input', '社交文本 + 目标'), 10, 112, 114),
+        box(node('parse', 'expert', '1. 语言解析 Agent', '语用抽离 · 主张规范化'), 151, 112, 138),
+        box(node('nli', 'expert', '2. NLI 概率评估', '共识投票校准'), 331, 62, 140),
+        box(node('audit', 'debate', '3. 反事实审计', '可控改写压测'), 331, 162, 140),
+        box(node('fusion', 'judge', '4. 稳定性感知融合', '概率 × 稳定性'), 514, 112, 137),
+        box(io('output', '立场标签'), 731, 62, 120),
+        box(io('abstain', '保守弃权', 'Abstain → Neutral'), 731, 162, 120)
+      ], [
+        edge('input', 'parse'), edge('parse', 'nli'), edge('parse', 'audit'),
+        edge('nli', 'fusion'), edge('audit', 'fusion'),
+        edge('fusion', 'output', { via: [[684, 137], [684, 87]], label: '稳定', labelPos: [684, 87] }),
+        edge('fusion', 'abstain', { ...dashed, via: [[684, 137], [684, 187]],
+          label: '冲突 / 不稳定', labelPos: [689, 232], labelLeader: [684, 187] })
+      ], [group('checks', '并行校准与审计', 321, 23, 160, 204, ['nli', 'audit'])],
+      [['input'], ['parse'], ['nli', 'audit'], ['fusion'], ['output', 'abstain']], '冲突或不稳定时弃权', 270)
+    },
+    zsmd: {
+      card: overview(['route', '知识增强', '补足目标语境'], ['debate', '正反多轮互辩', '相互举证反驳'],
+        ['judge', '共识或裁判', '超时由 Referee 复核']),
+      detail: detail([
+        box(input, 10, 113, 110), box(node('knowledge', 'route', '1. 知识增强', '补足事实语境'), 151, 113, 117),
+        box(node('favor', 'debate', '支持方 Agent'), 324, 60, 125),
+        box(node('against', 'debate', '反对方 Agent'), 324, 166, 125),
+        junction('verdict', 492, 138),
+        box(node('referee', 'judge', 'Referee 裁判复核'), 570, 166, 146),
+        box(output, 738, 80, 112)
+      ], [
+        edge('input', 'knowledge'), edge('knowledge', 'favor'), edge('knowledge', 'against'),
+        edge('favor', 'against', { ...vertical, bidirectional: true, label: '多轮反驳', labelPos: [386.5, 138] }),
+        edge('favor', 'verdict', { noArrow: true }), edge('against', 'verdict', { noArrow: true }),
+        edge('verdict', 'output', { via: [[520, 138], [520, 105]], label: '达成共识', labelPos: [623, 105] }),
+        edge('verdict', 'referee', { ...dashed, label: '超时未共识', labelPos: [552, 234], labelLeader: [535, 198] }),
+        edge('referee', 'output', { ...dashed, via: [[794, 191]], toSide: 'bottom' })
+      ], [group('debate', '2 · 正反多轮对抗辩论', 307, 21, 158, 211, ['favor', 'against'])],
+      [['input'], ['knowledge'], ['favor', 'against'], ['verdict'], ['referee'], ['output']], '超时转裁判复核', 270)
+    },
+    msme: {
+      card: overview(['route', '知识准备', '检索 + 标签边界'], ['expert', '三专家解耦', '知识 · 标签 · 语用'],
+        ['judge', '元裁决', 'Meta-Judge 仲裁']),
+      detail: pipeline([
+        stage('', input), stage('1 · 知识准备', node('prepare', 'route', '动态检索', '定义标签边界')),
+        stage('2 · 三专家认知解耦', node('know', 'expert', '知识专家', '事实蒸馏'),
+          node('label', 'expert', '标签专家', '极性对齐'), node('pragmatics', 'expert', '语用专家', '反讽意图')),
+        stage('3 · 元裁决', node('judge', 'judge', 'Meta-Judge', '冲突仲裁')),
+        stage('', io('output', '立场 + 依据'))
+      ])
+    },
+    'smart-d': {
+      card: overview(['route', 'Manager 规划', '难度决定 3–7 名'], ['expert', '无标签 Worker', '仅提交证据链'],
+        ['judge', 'Manager 合成', '消解冲突再判定']),
+      detail: pipeline([
+        stage('', input), stage('1 · 复杂度规划', node('plan', 'route', 'Manager', '按难度分配 N = 3…7')),
+        stage('2 · 无标签 Worker 池', node('worker1', 'expert', 'Worker 1', '仅输出证据链'),
+          node('worker2', 'expert', 'Worker 2', '禁止提前打标签'), node('workerN', 'expert', 'Worker N', '按难度配置')),
+        stage('3 · 推理级合成', node('judge', 'judge', 'Manager', '证据对齐与冲突消解')),
+        stage('', output)
+      ])
+    },
+    'systematic-comparison': {
+      card: overview(['io', '统一评测', '4 数据集 · 14 子任务'], ['expert', '双轨对照', '单提示 / 多智能体'],
+        ['judge', '性能 × 开销', '规模与性价比']),
+      detail: pipeline([
+        stage('', io('input', '4 数据集 · 14 子任务', '× 多尺度底座 LLM')),
+        stage('并行双轨评测', node('prompt', 'expert', '单提示范式', 'Direct / Auto-CoT / StSQA'),
+          node('agents', 'debate', '多智能体范式', 'COLA / MPRF\n7×–12× API 调用')),
+        stage('', node('matrix', 'judge', '性能 × 开销横评矩阵')),
+        stage('', io('output', '规模平台期与', '性价比结论'))
+      ])
+    },
+    'mm-stancedet': {
+      card: overview(['route', '检索增强', '图文背景锚定'], ['expert', '模态解耦', '文本 / 视觉 / 冲突'],
+        ['debate', '增强辩论', '跨模态举证'], ['judge', '自省裁决', '复核幻觉与偏见']),
+      detail: mm
+    },
+    mabpd: {
+      card: overview(['expert', '三专家探测', '极化 · 事实 · 框架'], ['debate', 'SAD 辩论', '无依据指控归零'],
+        ['judge', '投票 + 复核', '偏见判定']),
+      detail: detail([
+        box(io('input', '新闻文本'), 10, 119, 94),
+        box(node('bias', 'expert', 'BiasAgent', '情绪与极化词'), 144, 46, 124),
+        box(node('evidence', 'expert', 'EvidenceAgent', '原文事实锚定'), 144, 119, 124),
+        box(node('framing', 'expert', 'FramingAgent', '叙事框架'), 144, 192, 124),
+        junction('split', 124, 144), junction('join', 288, 144),
+        box(node('gate', 'route', '共识分流', '确定性评分'), 313, 99, 106),
+        box(node('sad', 'debate', '论证交锋', '指控 ⇄ 举证回应'), 449, 128, 136),
+        box(node('check', 'route', '非对称举证核验'), 449, 210, 136),
+        box(node('vote', 'judge', '角色加权投票', '共识后复核'), 659, 98, 108),
+        box(io('filter', '权重归零过滤'), 659, 211, 108), box(io('output', '偏见判定'), 786, 98, 65)
+      ], [
+        edge('input', 'split', { noArrow: true }), ...['bias', 'evidence', 'framing'].map(id => edge('split', id)),
+        ...['bias', 'evidence', 'framing'].map(id => edge(id, 'join', { noArrow: true })),
+        edge('join', 'gate'),
+        edge('gate', 'sad', { label: '判定存疑', labelPos: [414, 176], labelLeader: [434, 144] }),
+        edge('gate', 'vote', { fromSide: 'top', via: [[366, 42], [626, 42], [626, 123]],
+          label: '中立否决 / 强偏见直判', labelPos: [496, 42], mobileLane: 'left' }),
+        edge('sad', 'check', { ...vertical, bidirectional: true }),
+        edge('check', 'vote', { via: [[638, 235], [638, 123]], label: '有原文依据', labelPos: [625, 184] }),
+        edge('check', 'filter', { ...dashed, label: '无依据指控', labelPos: [621, 258] }),
+        edge('vote', 'output')
+      ], [
+        group('expert', '1 · 独立并行探测', 136, 10, 140, 246, ['bias', 'evidence', 'framing']),
+        group('sad', '2 · SAD 结构化论证辩论', 440, 92, 153, 176, ['sad', 'check']),
+        group('vote', '3 · 投票与复核', 651, 61, 125, 97, ['vote'])
+      ], [['input'], ['split'], ['bias', 'evidence', 'framing'], ['join'], ['gate'], ['sad'], ['check'], ['vote', 'filter'], ['output']],
+      '无原文依据的指控权重归零', 274)
+    },
+    'stanceagent-r1': {
+      card: overview(['route', '四路条件路由', '直推 / 检索 / 知识 / 双路'], ['expert', '按需增强', '证据路径 + 目标知识'],
+        ['judge', '统一轨迹', '立场 + 证据 · 训练反馈']),
+      detail: detail([
+        box(io('input', '目标 + 多轮对话树'), 10, 91, 124),
+        box(node('router', 'route', '路由智能体', 'Routing Agent'), 151, 91, 122),
+        box(node('path', 'expert', '证据路径 Agent', '<select_path>'), 368, 55, 135),
+        box(node('knowledge', 'expert', '知识激发 Agent', '<knowledge>'), 368, 135, 135),
+        box(node('reason', 'judge', '统一轨迹推理'), 591, 91, 122),
+        box(io('output', '立场 + 证据轨迹'), 731, 91, 118),
+        box(node('bc', 'route', 'BC 冷启动', '教师轨迹监督'), 253, 252, 119),
+        box(node('rl', 'route', '渐进式轨迹忠实 RL', 'R_ans + R_fmt + 课程门控 R_legal'), 451, 252, 222)
+      ], [
+        edge('input', 'router'),
+        edge('router', 'path', { label: 'retrieve / both', labelPos: [320, 67] }),
+        edge('router', 'knowledge', { label: 'knowledge / both', labelPos: [317, 201], labelLeader: [330, 144] }),
+        edge('router', 'reason', { fromSide: 'top', toSide: 'top', via: [[212, 26], [652, 26]],
+          label: 'direct', labelPos: [433, 26], mobileLane: 'right' }),
+        edge('path', 'reason'), edge('knowledge', 'reason'), edge('reason', 'output'),
+        edge('bc', 'rl'),
+        edge('output', 'rl', { ...dashed, fromSide: 'bottom', toSide: 'right', via: [[790, 277]], mobileNote: true }),
+        edge('rl', 'router', { ...dashed, fromSide: 'bottom', toSide: 'bottom',
+          via: [[562, 314], [212, 314]], label: '仅训练反馈', labelPos: [361, 314], mobileNote: true }),
+        edge('rl', 'reason', { ...dashed, fromSide: 'top', toSide: 'bottom',
+          via: [[562, 210], [652, 210]], mobileNote: true })
+      ], [group('train', '仅训练阶段 · 两阶段优化', 236, 215, 461, 95, ['bc', 'rl'], 'train')],
+      [['input'], ['router'], ['path', 'knowledge'], ['reason'], ['output'], ['bc'], ['rl']], '仅训练反馈：输出轨迹参与 RL，RL 更新路由与统一轨迹推理', 334)
+    }
+  };
+
+  window.StanceAtlas.PAPERS = [
+    paper('cola', 'COLA', 'Stance Detection with Collaborative Role-Infused LLM-Based Agents', '基于角色注入协同大语言模型智能体的立场检测（COLA）',
+      'Xiaochong Lan, Chen Gao, Depeng Jin, Yong Li', '清华大学电子工程系 / BNRist', 2024, 'ICWSM', 'CCF-B', 'CCF-B 类人机交互与普适计算顶会，社交计算权威会议。',
+      [arxiv('2310.10467')], true, '专家协作', ['角色注入', '多方辩论', '零样本'],
+      '单模型零样本提示缺乏多维背景知识与隐式推理，容易将社媒暗喻、反讽或政治议题的字面情感误判为立场。传统监督微调又依赖昂贵的目标特定标注。',
+      '三类专家并行解读文本，候选立场辩手构造证据链，最终决策者综合裁决。',
+      [['多维文本分析', '语言学家解析句法与修辞；领域专家澄清领域术语、事件背景与事实；社交媒体老手识别平台习惯、俚语与网络隐喻。'],
+       ['推理增强辩论', 'Favor、Against、Neutral 各有一位辩手。辩手基于多维分析报告进行逻辑推演，并为各自立场寻找文本依据。'],
+       ['立场裁决', 'Final Decision-Maker 汇总专家洞察与辩手证据链，输出零样本立场。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 经典多目标' }, { name: 'P-Stance', note: '英文政坛人物立场' }, { name: 'VAST', note: '英文开放域零样本' }], '在三项零样本或跨目标基准上无需额外标注训练数据，达到领先性能，并留下可审查的角色推理与辩论记录。',
+      [['静态人设覆盖有限', '手工角色对提示措辞和领域变化敏感。', '按需生成与筛选专家', '采用 DEEM 的半参数经验专家库，或参照 MSME 按知识、标签与语用子任务解耦。'],
+       ['固定流程开销高', '每条样本均走三阶段与多方辩论。横评论文所述多智能体方法的调用量级约为 7×–12×。', '复杂度路由与预算控制', '参考 SMART-D 或 StanceAgent-R1，对简单样本使用直通路径。'],
+       ['辩论放大谄媚与幻觉', '强依赖底座模型推理能力，辩手可能过早认同错误论据。', '举证与反事实审计', '借鉴 MABPD 约束无原文依据的论证权重，并用 PAMR 式反事实检验证据稳定性。']],
+      '先看三阶段框架图，再查三个分析角色的 Prompt；最后对照 GPT-3.5、GPT-4 和开源底座上的消融与解释案例。',
+      diagrams['cola']),
+    paper('deem', 'DEEM', 'Dynamic Experienced Expert Modeling for Stance Detection', '面向立场检测的动态经验专家建模',
+      'Xiaolong Wang, Yile Wang, Sijie Cheng, Peng Li, Yang Liu', '清华大学 THUNLP、上海人工智能实验室', 2024, 'LREC-COLING · Oral', 'CCF-B', 'COLING 属 CCF-B；本篇为 LREC-COLING 口头报告。',
+      [acl('2024.lrec-main.405'), arxiv('2402.15264'), 'https://github.com/THUNLP-MT/DEEM'], true, '专家协作', ['经验专家', '半参数检索'],
+      '固定角色难以覆盖开放域话题，纯参数化提示又容易受模型的政治偏见及提示格式影响。',
+      '从示范样本生成、验证并沉淀经验专家；推理时检索最适配的专家视角并聚合。',
+      [['动态专家生成', '从训练或示范样本生成领域专家画像与推理轨迹。'], ['可靠性与泛化过滤', '按验证准确率和出现频次双重筛选；阈值过低引入噪声，过严会损失反讽等长尾视角。'], ['半参数检索推理', '按新文本与目标检索 Top-K 专家经验，模拟多视角推理并生成立场。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 单目标基准' }, { name: 'P-Stance', note: '英文政坛人物立场' }, { name: 'MTSD (MSTD)', note: '英文多目标大选推文' }], 'SemEval-2016、P-Stance 与 MTSD 覆盖单目标与多目标任务。DEEM 优于标准零样本提示与自洽性基线；恢复静态人设、取消可靠性过滤或关闭检索都会削弱宏平均 F1。P-Stance 与 MTSD 对领域背景尤为敏感。',
+      [['过滤阈值敏感','硬阈值难以兼顾准确率与视角多样性。','语义聚类与边际收益','以去重、DPP 或子模筛选尽量保留互补专家。'],
+       ['经验库分布偏移','底座首次生成的幻觉或新事件会削弱历史经验可用性。','更新专家记忆','低相似度目标触发外部资料检索和专家生成，经过自一致性检验后再入库。'],
+       ['专家缺乏交叉质询','并行视角独立，且检索增加成本。','分歧触发辩论','只在 Top-K 判断分裂时追加一轮证据质询。']],
+      '对照 COLA，重点看生成和过滤策略、阈值敏感性，以及 P-Stance 与 MTSD 的静态与动态专家消融。',
+      diagrams['deem']),
+    paper('mprf', 'MPRF', 'Interpretable Stance Detection through Multi-Path Reasoning Framework', '基于多路径推理框架的可解释立场检测',
+      'ZhaoDan Zhang, Jin Zhang, Hui Xu, Jiafeng Guo, Xueqi Cheng', '', 2025, 'EMNLP · Main', 'CCF-B', 'EMNLP 主会列为 CCF-B。',
+      [acl('2025.emnlp-main.24')], false, '语用与多路径', ['多路径推理','加权融合'],
+      '单一路径可能遗漏支撑立场的隐含理由，多轮自由辩论则增加推理开销。',
+      '预设视角并行生成推理路径，动态评估并优化各路径，再按质量加权融合。',
+      [['多视角生成', '围绕文本和目标，从预设的不同分析维度并行生成推理路径。'], ['路径质量评估', '用 LLM 对推理链动态评分与优化，使证据质量进入聚合。'], ['加权融合', '根据路径质量合成立场与解释。']],
+      [{ name: 'SemEval-2016 (SEM16)', note: '英文推文 · 经典多目标' }, { name: 'P-Stance', note: '英文政坛人物立场' }, { name: 'VAST', note: '英文开放域零样本' }], '在 SEM16、P-Stance 与 VAST 上优于常规提示和单链 CoT 基线，以低于多轮自由辩论的编排开销整合多视角推理。去除多路径生成或加权融合均会削弱效果。',
+      [['路径维度依赖人工预设','新目标可能出现预设视角之外的证据。','按目标扩展视角','保留通用视角，并用小型路由器按样本补充稀缺维度。'],
+       ['自评估偏见','底座可能偏好措辞流畅但证据薄弱的推理链。','独立证据核验','评分先核对原文锚点，再比较不同评分器的一致性。']],
+      '看路径生成、评分与加权融合流程；再与 COLA 对照证据粒度与推理预算。',
+      diagrams['mprf']),
+    paper('pamr', 'PAMR', 'From Claims to Stance: Zero-Shot Detection with Pragmatic-Aware Multi-Agent Reasoning', '从主张到立场：基于语用感知多智能体推理的零样本立场检测',
+      'Zhiyu Xie, Fuqiang Niu, Genan Dai, Bowen Zhang', '深圳技术大学、中国科学技术大学', 2025, 'Electronics', 'SCI', 'Electronics 14(21), 4298；SCI 期刊，非 CCF 推荐会议。',
+      ['https://www.mdpi.com/2079-9292/14/21/4298'], true, '语用与多路径', ['主张规范化','反事实审计','弃权'],
+      '零样本跨目标场景缺少标注；口语、反讽及碎片表达诱发表面词汇伪相关，缺乏校准的预测容易过度自信。',
+      '把语用主张送入 NLI 共识与反事实审计，再将校准概率和稳定性联合用于裁决。',
+      [['语用解析与主张规范化','抽离语气、反讽信号和隐含前提，生成结构化主张。'], ['NLI 概率共识','判断主张与目标假设的蕴含或矛盾，用共识投票校准概率。'], ['反事实和视角切换','用可控改写做压力测试，记录预测对非核心表达变化的敏感度。'], ['稳定性感知融合','按稳定性降权脆弱推理，证据冲突或稳定性不足时保守弃权。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 零样本跨目标' }, { name: 'COVID-19-Stance', note: '英文疫情 · 隐式立场' }], '周报记录其相对 FOLAR、LogiMDF 等基线改善宏平均 F1，并提升解释性与抗扰动能力。',
+      [['解析错误级联','字面主张误释后，下游仍基于错误前提。','保留多假设','反讽可疑时同时保留字面和反转两条候选进入 NLI。'],
+       ['过度弃权损失覆盖','低稳定样本直接退出会损伤全量标注覆盖与召回。','分级处置','转交检索增强模型、强模型或人工复核。'],
+       ['多次推理成本高','多次 NLI 采样与反事实重跑增加调用。','轻量 NLI 与条件审计','用本地 NLI 判别器承担常规评估，只审计边界样本。'],
+       ['改写混入拒答与偏见','敏感语境的无效改写可能被误计为不稳定。','中立改写与保真验证','过滤拒答、跑题与语义漂移的反事实样本。']],
+      '先看规范化与稳定性公式，再读准确率—覆盖率权衡，最后对照反事实改写案例。',
+      diagrams['pamr']),
+    paper('msme', 'MSME', 'A Multi-Stage, Multi-Expert Framework for Zero-Shot Stance Detection', '面向零样本立场检测的多阶段多专家协同框架',
+      'Yuanshuo Zhang, Aohua Li, Bo Chen, Jingbo Sun, Xiaobing Zhao', '中央民族大学等', 2026, 'AAAI', 'CCF-A', 'AAAI 2026，arXiv 版本发布于 2025 年 12 月。',
+      [arxiv('2512.04492'), '', 'https://github.com/zy-shuo/MSME'], true, '专家协作', ['认知解耦','标签边界','元裁决'],
+      '复合目标的标签边界模糊，动态事实不足，反讽、双关和夸张可能反转字面立场。',
+      '先准备背景与标签边界，知识、标签、语用三专家并行推理，再交 Meta-Judge 仲裁。',
+      [['知识准备','检索相关事实，明确定义目标语境中的 Favor、Against、Neutral。'], ['认知分工','知识专家提取事实和因果；标签专家把子论点映射到目标极性；语用专家恢复反讽、反问和双关的意图。'], ['元裁决聚合','在语义与证据层权衡三路分歧，形成可解释的结论。']],
+      [{ name: 'SemEval-2016 (Task 6A)', note: '英文推文 · 零样本基准' }, { name: 'P-Stance', note: '英文政坛人物立场' }, { name: 'Weibo-SD', note: '中文微博 · 真实社媒' }], '移除知识专家影响事实议题，移除标签专家削弱抽象目标映射，移除语用专家增加反讽误判。',
+      [['固定全量专家开销','简单样本也需知识准备、三次专家推理与聚合。','前置按需门控','根据知识缺口、目标复杂度和反讽信号激活专家子集。'],
+       ['检索或反讽误判级联','元裁决缺少向专家二次质询能力。','可回溯质询','只在显著分歧时追问原文依据与反讽线索。'],
+       ['小模型角色趋同','三专家可能复述相同论证。','异构分工或专精微调','为抽取、标签映射与修辞识别分配合适模型。']],
+      '对比 COLA 的角色注入，重点查 Meta-Judge、专家消融和仓库中的 Prompt 模板。',
+      diagrams['msme']),
+    paper('smart-d', 'SMART-D', 'Multi-Agent Reasoning with Adaptive Worker Allocation for Stance Detection', '面向立场检测的自适应 Worker 分配多智能体推理框架',
+      'Meysam Sabbaghan, Arman Zareian Jahromi, Doina Caragea', 'Kansas State University', 2026, 'arXiv', 'Preprint', '周报未记录 CCF 会议录用。',
+      [arxiv('2606.11609')], true, '自适应推理', ['Worker 预算','无标签推理'],
+      '固定规模的工作池让简单样本承担冗余推理，早期标签投票又难以纠正错误锚定。',
+      'Manager 评估复杂度，动态分配 3–7 名 Worker，最后在证据层冲突消解并输出标签。',
+      [['复杂度编排','Manager 依据修辞、语境歧义和隐含意图分配 Worker 数量与分析侧重点。'], ['无标签并行推理','Worker 只返回自然语言证据链，避免初期离散标签锚定。'], ['证据级合成','Manager 比对证据强度和逻辑冲突，再统一映射为最终标签。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 多目标基准' }, { name: 'P-Stance', note: '英文显式政治立场' }, { name: 'COVID-19-Stance', note: '英文高隐式疫情立场' }], 'COVID-19 Stance 上相对多数投票基线的提升较突出；P-Stance 上增益较温和或混合。较强 Manager 搭配同构池较稳定，较弱 Manager 可从强异构 Worker 获益。',
+      [['Manager 单点故障','难度估计、调度和裁决偏差集中在同一角色。','独立难度与置信复核','用小模型估计难度，高不确定时提交独立复核。'],
+       ['推理报告夹带幻觉','长自然语言报告容易引入未证实背景。','证据三元组','返回引用片段、隐含前提和逻辑指向，再做原文匹配。'],
+       ['显式样本开销偏大','最少也需要 3 位 Worker。','允许零 Worker 直通','高置信显式样本跳过 Worker 池。'],
+       ['底座配对需调优','同构或异构方案的收益依赖 Manager 能力。','验证集选择','按领域的推理一致性和预算选配模型。']],
+      '看动态分配规则、证据级合成与多数投票的对比，以及强弱 Manager 的配对消融。',
+      diagrams['smart-d']),
+    paper('mm-stancedet', 'MM-StanceDet', 'Retrieval-Augmented Multi-modal Multi-agent Stance Detection', '检索增强的多模态多智能体立场检测',
+      'Weihai Lu, Zhejun Zhao, Yanshu Li, Huan He', '北京大学、百度、Brown University、Amazon', 2026, 'ACL · Main', 'CCF-A', 'ACL 主会列为 CCF-A。',
+      [arxiv('2604.27934')], true, '冲突与辩论', ['检索增强','图文冲突','反思裁决'],
+      '短文本和配图缺少事件背景。字面赞美与讽刺梗图可能指向相反立场，单轮融合缺少质询纠错。',
+      '统一检索背景，解耦分析文字、图像和跨模态冲突，经多方辩论及自我反思裁决。',
+      [['检索增强','以图文关键实体和目标检索事件语境与历史事实。'], ['专精化解耦','文本 Agent 解析潜台词，视觉 Agent 识别场景、OCR 和梗图隐喻，冲突 Agent 显式比对图文。'], ['多方辩论','围绕候选立场组织反证，交叉检验来自不同模态的推断。'], ['自省和裁决','裁决者审阅完整辩论记录，复核幻觉与先验偏见，生成最终标签。']],
+      [{ name: 'MTSE', note: '图文 · 美国 2020 大选' }, { name: 'MCCQ', note: '图文 · 疫情治疗与政策' }, { name: 'MWTWT', note: '图文 · 通用热点事件' }, { name: 'MRUC', note: '图文 · 俄乌冲突立场' }, { name: 'MTWQ', note: '图文 · 涉台政治议题' }], '周报报告检索、模态解耦、辩论自省的组合在图文冲突及反讽场景表现突出。',
+      [['四阶段推理成本高','视觉编码、检索、多专家、多轮辩论与自省叠加。','按冲突触发辩论','仅在图文冲突或专家初判分歧时启动多轮。'],
+       ['检索噪声级联','过时或误导性背景会污染专家与辩手。','相关性和中立性重排','标记片段置信度，允许质疑并丢弃低质量背景。'],
+       ['辩论群体思维或循环','弱视觉底座易盲从，反复争论又可能不带来新证据。','非对称举证与早停','每轮反驳必须提供新图像区域或原文锚点。'],
+       ['时序与模态受限','现有流程以静态单图和单贴为主。','关键帧与对话记忆','引入帧摘要、ASR 及会话状态记忆。']],
+      '看四阶段框架与冲突 Agent Prompt，再核对检索、自反思的消融。',
+      diagrams['mm-stancedet']),
+    paper('stanceagent-r1', 'StanceAgent-R1', 'Agentic Reinforcement Learning for Zero-Shot Conversational Stance Detection', '面向零样本对话立场检测的智能体强化学习框架',
+      'Xing Li, Jinzhong Ning, Yijia Zhang', '大连海事大学', 2026, 'EMNLP · Findings', 'Findings', '录用于伴随论文集；EMNLP 主会属 CCF-B。',
+      [acl('2026.findings-emnlp.1129')], true, '自适应推理', ['对话证据','动态路由','轨迹忠实强化学习'],
+      '长回复树会淹没关键证据，给简单对话强加背景易过度思考，静态 Prompt 协作的开销和未知目标泛化难以兼顾。',
+      '四路按需路由，检索对话证据、激发背景或直推；行为克隆冷启动后以轨迹忠实奖励优化。',
+      [['动态路由','根据语义隐晦度与上下文充足性选择 direct、retrieve、knowledge 或 both。'], ['条件证据增强','证据路径 Agent 筛选父/子轮次和交互依赖；知识 Agent 针对未知目标补全背景。'], ['行为克隆冷启动','强教师模型拒绝采样，保留正确、格式合法的专家轨迹进行 SFT。'], ['渐进轨迹忠实 RL','联合优化答案正确、格式完整和轨迹合法性奖励。课程门控延后启用合法性项，检查是否忠实执行路由、路径与知识生成。']],
+      [{ name: 'ZS-CSD', note: '中文微博 · 280 未知目标对话' }, { name: 'MT-CSD', note: '英文 Reddit · 15,876 多轮' }, { name: 'C-MTCSD', note: '中文微博 · 24,264 多轮' }], '周报记录其在三项基准超过静态多专家与常规提示基线。ZS-CSD 包含 280 个微博未知目标，另两项分别提供 Reddit 英文和微博中文多轮对话。',
+      [['奖励黑客与表面合规','模型可能满足格式与引用检查，却不依赖被选证据。','遮蔽证据作反事实校验','屏蔽选中轮次并检查预测是否变化，同时自适应调度奖励权重。'],
+       ['课程门控时机敏感','启动过早可能导致策略坍缩，过晚会固化坏习惯。','平滑递增权重','按格式合规度与策略熵渐进启用，搭配 KL 约束。'],
+       ['未见目标路由漂移','错误直推或冗余知识注入会放大误差。','置信门控回退','高熵直推结果追加检索或知识，并给额外推理加预算惩罚。'],
+       ['长轨迹延迟','多步工具和长输出限制吞吐。','蒸馏与提前退出','将验证后的轨迹蒸馏至轻量模型，对简单轮次提前退出。']],
+      '重点比对四路路由、三项奖励与课程门控，再核查各执行路径比例。',
+      diagrams['stanceagent-r1']),
+    paper('zsmd', 'ZSMD', 'Exploring Multi-Agent Debate for Zero-Shot Stance Detection: A Novel Approach', '零样本立场检测的多智能体辩论方法',
+      'Junxia Ma, Changjiang Wang, Lu Rong, Bo Wang, Yaoli Xu', '', 2025, 'Applied Sciences', 'SCI', 'Applied Sciences 15(9), 4612；SCI 期刊，非 CCF 推荐会议。',
+      ['https://www.mdpi.com/2076-3417/15/9/4612'], false, '冲突与辩论', ['知识增强','正反辩论','超时裁决'],
+      '缺少目标背景时，零样本判断容易忽略反证；开放式多轮交互又常无法达成共识。',
+      '增强背景后，正反两方多轮反驳；未按时达成共识时交裁判裁决。',
+      [['知识增强','为文本和目标补充分析所需事实语境。'], ['正反对抗辩论','支持与反对 Agent 结合逻辑分析、事实核查和情感线索多轮反驳。'], ['共识或超时裁决','达成共识时采用结论；超时由 Referee 审核论据并判定。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '英文推文 · 零样本基准' }, { name: 'P-Stance', note: '英文政坛人物立场' }], '周报记录该框架在两项基准得到验证，未给出具体消融数字。',
+      [['二元辩论对中立刻画失衡','无关或立场不明的样本容易被强行投向正反。','显式中立证据通道','在启动辩论前筛查目标相关性，并让独立分析者检查证据不足。'],
+       ['多轮成本偏高','无新增证据的反驳也可能持续。','新证据早停','若新轮次没有可核验论据，及时进入裁判复核。']],
+      '先看触发 Referee 的停止条件，再跟踪正反论据如何覆盖中立案例。',
+      diagrams['zsmd']),
+    paper('mabpd', 'MABPD', 'Multi-Agent Bias Probing & Detection via Structured Argument Debate', '基于结构化论证辩论的多智能体偏见探测与检测',
+      '周报与台账未提供', '', 2026, 'EMNLP · Main', 'CCF-B', 'EMNLP 主会列为 CCF-B。',
+      [acl('2026.emnlp-main.1777'), arxiv('2609.04841')], false, '冲突与辩论', ['结构化论证','举证责任','偏见检测'],
+      '无文本依据的偏见指控在自由辩论中可能被其他角色附和，导致错误共识。',
+      '三智能体独立分析，评分后按证据信号分流。疑难样本进入 SAD 辩论，无原文支撑的偏见指控权重归零，最终复核判定。',
+      [['独立并行探测','BiasAgent 探测情绪和极化词；EvidenceAgent 将指控锚定到原文事实；FramingAgent 分析叙事框架与选择性遗漏。'], ['非对称举证','指控方必须提交原文文本依据，无锚点的指控权重归零。'], ['共识分流与复核','确定性评分支持中立否决和强偏见直判，信号不明确的样本进入 SAD 加权论证。最终由 VerifierAgent 复核。']],
+      [{ name: 'BABE', note: '英文媒体偏见 · 4,121 句' }, { name: 'SemEval-2019 HyperPartisan', note: '英文超党派新闻 · 644 篇' }], '周报记录 BABE 为 83.4% macro-F1，HyperPartisan 零样本准确率为 75.0%；移除辩论模块最高下降 10.6 F1。',
+      [['原文引用仍可能脱离语境','作为迁移设计风险，有片段不保证片段支持指控。','补充蕴含核验','核对引用与论点之间的逻辑蕴含，并审查上下文和目标指代。'],
+       ['从偏见检测迁移有标签差异','立场还要求明确目标及中立条件。','单列目标相关性','在沿用举证协议时为支持、反对与中立分别定义证据要求。']],
+      '看 SAD 的非对称举证、加权投票及辩论消融，重点评估证据锚定如何迁移到目标立场判断。',
+      diagrams['mabpd']),
+    paper('systematic-comparison', 'Systematic Comparison', 'A Systematic Comparison of Prompting and Multi-Agent Methods for LLM-based Stance Detection', '基于大语言模型的立场检测提示法与多智能体方法系统比较',
+      'Genan Dai, Zi-Ni Chen, Yi Yang, Bowen Zhang', '', 2026, 'arXiv', 'Preprint', '周报未记录 CCF 会议录用。',
+      [arxiv('2604.26319')], false, '自适应推理', ['横向评测','底座规模','调用成本'],
+      '单提示和多智能体的比较容易混入底座规模、推理能力、子任务难度和调用预算差异。',
+      '在多尺度模型和共同子任务中横评 Direct、Auto-CoT、StSQA、COLA、MPRF 等方法。',
+      [['统一实验轴','按数据集、子任务与底座模型规模组织评测。'], ['单提示与多智能体对照','分别运行不同提示法和多智能体框架，分离模型与编排选择的影响。'], ['成本与性能比较','结合 API 调用量和任务表现，比较规模缩放、强推理模型与复杂编排。']],
+      [{ name: 'SemEval-2016 (Task 6)', note: '6 子任务（DT/HC/FM/LA/A/CC）' }, { name: 'COVID-19-Stance', note: '4 子任务（WA/SC/SH/AF）' }, { name: 'P-Stance', note: '3 政坛人物子任务' }, { name: 'VAST', note: '1 零样本跨领域基准' }], '评测覆盖 4 个数据集、14 个子任务，共 5,666 条测试样本。多智能体框架常需约 7×–12× API 调用。规模约在 32B–70B 区间出现平台期，强推理底座往往比复杂编排更具决定性。',
+      [['调用次数难覆盖全部资源','不同方法的输入输出长度和并行性有差异。','补齐资源账本','横评同时记录 Token、成本、首字延迟与整段完成时间。'],
+       ['整体均值可能掩盖长尾收益','汇总分数不直接揭示哪些样本值得追加代理。','采用难度分层','按反讽、目标陌生度和证据跨度分层绘制预算—表现曲线。']],
+      '先看统一基座的实验设置，再查调用预算与模型规模曲线，用于选择基线。',
+      diagrams['systematic-comparison'])
+  ].sort((a, b) => Number(b.isCore) - Number(a.isCore));
+})();
