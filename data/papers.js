@@ -227,33 +227,6 @@ window.StanceAtlas = window.StanceAtlas || {};
     group('stage3', '3 · 五维裁决', 602, 70, 142, 118, ['judge'])
   ], [['input'], ['profile'], ['opening', 'rebuttal'], ['free', 'closing'], ['judge'], ['output']], '', 296);
 
-  const dal = detail([
-    box(io('input', '议题与初始立场'), 10, 76, 126, 56),
-    box(node('structure', 'route', '1. 辩论结构化', '抽象论证图构建'), 162, 76, 138, 56),
-    box(node('sft', 'expert', '2. 辩论模仿 SFT', '高质交锋轨迹'), 326, 76, 138, 56),
-    box(node('rl', 'debate', '3. 辩论感知 RL', '交锋与信念更新'), 490, 76, 144, 56),
-    box(io('output', '真辩手 LLM'), 688, 76, 156, 56),
-    box(node('res', 'judge', 'RES 反驳交锋度', '衡量正面回应对手'), 270, 236, 186, 48),
-    box(node('bgs', 'judge', 'BGS 信念治理度', '抑制盲从与固执'), 494, 236, 186, 48)
-  ], [
-    edge('input', 'structure'), edge('structure', 'sft'), edge('sft', 'rl'), edge('rl', 'output'),
-    edge('output', 'bgs', {
-      ...dashed, fromSide: 'bottom', toSide: 'right', via: [[766, 260]],
-      label: '评估辩论轨迹', labelPos: [766, 184], mobileNote: true
-    }),
-    edge('res', 'rl', {
-      ...dashed, fromSide: 'top', toSide: 'bottom', via: [[363, 174], [562, 174]],
-      label: 'RES / BGS 奖励反馈', labelPos: [452, 174], mobileNote: true
-    }),
-    edge('bgs', 'rl', {
-      ...dashed, fromSide: 'top', toSide: 'bottom', via: [[587, 174], [562, 174]],
-      noArrow: true, mobileNote: true
-    })
-  ], [
-    group('governance', '双指标闭环 · 治理伪辩论', 250, 198, 450, 98, ['res', 'bgs'], 'train')
-  ], [['input'], ['structure'], ['sft'], ['rl'], ['output'], ['res', 'bgs']],
-  'RES / BGS 双指标闭环反馈优化辩论 RL', 312);
-
   const diagrams = {
     'ram-sd': {
       card: overview(['io', '文本 + 语境'], ['route', '正反例检索', '记忆库锚定'],
@@ -264,11 +237,6 @@ window.StanceAtlas = window.StanceAtlas || {};
       card: overview(['io', '社交文本 / 主张'], ['route', '动态专家画像', '领域与角色分配'],
         ['debate', '真实辩论四环节', '立论·反驳·自由·结辩'], ['judge', '五维裁决', '多维评分输出']),
       detail: d2d
-    },
-    dal: {
-      card: overview(['io', '议题 + 论证图'], ['expert', '结构化与模仿', '论证图 + SFT'],
-        ['debate', '辩论感知 RL', 'RES / BGS 双指标'], ['io', '真辩手 LLM', '破除伪辩论']),
-      detail: dal
     },
     mpvstance: {
       card: overview(['io', '文本 + 目标'], ['route', '初判与核验规划', '拟定核验问题'],
@@ -375,17 +343,6 @@ window.StanceAtlas = window.StanceAtlas || {};
           node('worker2', 'expert', 'Worker 2', '禁止提前打标签'), node('workerN', 'expert', 'Worker N', '按难度配置')),
         stage('3 · 推理级合成', node('judge', 'judge', 'Manager', '证据对齐与冲突消解')),
         stage('', output)
-      ])
-    },
-    'systematic-comparison': {
-      card: overview(['io', '统一评测', '4 数据集 · 14 子任务'], ['expert', '双轨对照', '单提示 / 多智能体'],
-        ['judge', '性能 × 开销', '规模与性价比']),
-      detail: pipeline([
-        stage('', io('input', '4 数据集 · 14 子任务', '× 多尺度底座 LLM')),
-        stage('并行双轨评测', node('prompt', 'expert', '单提示范式', 'Direct / Auto-CoT / StSQA'),
-          node('agents', 'debate', '多智能体范式', 'COLA / MPRF\n7×–12× API 调用')),
-        stage('', node('matrix', 'judge', '性能 × 开销横评矩阵')),
-        stage('', io('output', '规模平台期与', '性价比结论'))
       ])
     },
     'mm-stancedet': {
@@ -506,31 +463,6 @@ window.StanceAtlas = window.StanceAtlas || {};
       ],
       '精读开源代码中的四环节 Prompt 编排与五维裁判量表，对比 COLA / MABPD 评估赛制约束对立场解释质量的增益。',
       diagrams.d2d),
-    paper('dal', 'DAL', 'Debate-aware Learning Makes LLMs Genuine Debaters',
-      'DAL：辩论感知学习让大语言模型成为真正的辩手',
-      'Yufei Zhang, Kai Xiong, Yuxiong Yan, Bibo Cai, Xiao Ding, Bing Qin, Ting Liu',
-      '哈尔滨工业大学 SCIR、中关村实验室', 2026, 'EMNLP · Main', 'CCF-B',
-      'EMNLP 2026 主会论文（2026.emnlp-main.1907），EMNLP 主会属 CCF-B 类国际顶会。',
-      [acl('2026.emnlp-main.1907'), '', 'https://github.com/celtics07836/Debate-Aware-Learning'], false, '辩论训练与治理',
-      ['抽象论证理论', 'RES / BGS', '辩论感知 RL'],
-      '现有多智能体辩论普遍存在“伪辩论”顽疾——辩手要么忽视对手反驳各说各话，要么盲目谄媚妥协，严重拖累 COLA / ZSMD / MM-StanceDet 等辩论式立场框架上限。',
-      '基于抽象论证理论分三阶段训练：辩论结构化提示 → 高质交锋模仿 SFT → 辩论感知 RL，并以 RES 与 BGS 双指标闭环治理伪辩论。',
-      [
-        ['辩论结构化与模仿 SFT', '依据抽象论证理论将发言显式组织为攻击/支持关系，并用高质量真实交锋轨迹做 SFT 冷启动。'],
-        ['辩论感知强化学习（RL）', '在多轮辩论回放中同时奖励有效回应对手论点与合理信念更新，训练具备真实交锋能力的底座模型。'],
-        ['RES / BGS 双指标闭环治理', '用反驳交锋度（RES）检测是否直面质疑、用信念治理度（BGS）平衡固执与盲从，可直接迁移用于诊断和训练立场辩论智能体。']
-      ],
-      [{ name: 'αNLI', note: '溯因推理基准' }, { name: 'MMLU', note: '多学科综合知识' },
-       { name: 'LogiQA2', note: '逻辑推理评估' }, { name: 'e-CARE', note: '因果推理基准' },
-       { name: 'BIG-Bench', note: '逻辑演绎任务' }, { name: 'AR-LSAT', note: '分析推理测试' }],
-      '在六项推理基准上验证 DAL 显著提升真实反驳与理性修正能力；迁移至立场检测可从训练侧根治辩手谄媚与无效重复。',
-      [
-        ['推理基准客观真值强于主观立场', '逻辑题存在唯一正解，而社媒立场常含主观态度与模糊边界。', '引入立场软标签与不确定奖励', '在立场 RL 中结合标注者一致度设定软奖励，允许模糊语境保留中立。'],
-        ['双阶段 SFT + RL 训练成本高于零样本提示', '相比 COLA 纯提示编排，需额外构建结构化交锋轨迹与强化学习训练。', '蒸馏轻量化立场辩手', '用强模型经 DAL 产出的高 RES/BGS 立场辩论轨迹微调 7B–14B 开源底座。'],
-        ['RES / BGS 需防表面顺从或机械套话', '模型可能用模板化赞同/反驳话术刷高交锋分数却未引用新证据。', '绑定原文证据锚点核验', '结合 MABPD 非对称举证约束，要求有效反驳必须附带原文或背景新证据。']
-      ],
-      '重点看抽象论证形式化定义与 RES / BGS 指标，可与 StanceAgent-R1 的轨迹忠实 RL 对照研读。',
-      diagrams.dal),
     paper('mpvstance', 'MPVStance', 'MPVStance: Mitigating Hallucinations in Stance Detection with Multi-Perspective Verification',
       'MPVStance：基于多视角验证抑制立场检测大语言模型幻觉',
       'ZhaoDan Zhang, Zhao Zhang, Jin Zhang, Hui Xu, Xueqi Cheng',
@@ -597,7 +529,7 @@ window.StanceAtlas = window.StanceAtlas || {};
         ['SLM 核验器能力上限受限', '面对复杂反讽或含隐含前提的解释，小模型可能预测出错误立场，导致和正确的 LLM 判断产生分歧。', '反讽增强蒸馏与分级复核', '用强模型验证过的反讽推理轨迹微调 SLM，对极端分歧样本引入强模型仲裁。'],
         ['低一致样本依赖既有历史预测', '若各轮 LLM 生成存在共同盲区，加权聚合也可能保留系统性错误。', '外部检索触发补强', '对持续低一致样本触发背景检索或反事实改写（借鉴 PAMR），补充证据后再聚合。']
       ],
-      '重点读算法 1 的低一致重检和表 3 的消融，并与 Systematic Comparison 对照共享批推理的调用成本。',
+      '重点读算法 1 的低一致重检和表 3 的消融，并与 COLA / MPRF 对照共享批推理的调用成本。',
       diagrams.cover),
     paper('cola', 'COLA', 'Stance Detection with Collaborative Role-Infused LLM-Based Agents', '基于角色注入协同大语言模型智能体的立场检测（COLA）',
       'Xiaochong Lan, Chen Gao, Depeng Jin, Yong Li', '清华大学电子工程系 / BNRist', 2024, 'ICWSM', 'CCF-B', 'CCF-B 类人机交互与普适计算顶会，社交计算权威会议。',
@@ -721,17 +653,6 @@ window.StanceAtlas = window.StanceAtlas || {};
       [['原文引用仍可能脱离语境','作为迁移设计风险，有片段不保证片段支持指控。','补充蕴含核验','核对引用与论点之间的逻辑蕴含，并审查上下文和目标指代。'],
        ['从偏见检测迁移有标签差异','立场还要求明确目标及中立条件。','单列目标相关性','在沿用举证协议时为支持、反对与中立分别定义证据要求。']],
       '看 SAD 的非对称举证、加权投票及辩论消融，重点评估证据锚定如何迁移到目标立场判断。',
-      diagrams['mabpd']),
-    paper('systematic-comparison', 'Systematic Comparison', 'A Systematic Comparison of Prompting and Multi-Agent Methods for LLM-based Stance Detection', '基于大语言模型的立场检测提示法与多智能体方法系统比较',
-      'Genan Dai, Zi-Ni Chen, Yi Yang, Bowen Zhang', '', 2026, 'arXiv', 'Preprint', '周报未记录 CCF 会议录用。',
-      [arxiv('2604.26319')], false, '自适应推理', ['横向评测','底座规模','调用成本'],
-      '单提示和多智能体的比较容易混入底座规模、推理能力、子任务难度和调用预算差异。',
-      '在多尺度模型和共同子任务中横评 Direct、Auto-CoT、StSQA、COLA、MPRF 等方法。',
-      [['统一实验轴','按数据集、子任务与底座模型规模组织评测。'], ['单提示与多智能体对照','分别运行不同提示法和多智能体框架，分离模型与编排选择的影响。'], ['成本与性能比较','结合 API 调用量和任务表现，比较规模缩放、强推理模型与复杂编排。']],
-      [{ name: 'SemEval-2016 (Task 6)', note: '6 子任务（DT/HC/FM/LA/A/CC）' }, { name: 'COVID-19-Stance', note: '4 子任务（WA/SC/SH/AF）' }, { name: 'P-Stance', note: '3 政坛人物子任务' }, { name: 'VAST', note: '1 零样本跨领域基准' }], '评测覆盖 4 个数据集、14 个子任务，共 5,666 条测试样本。多智能体框架常需约 7×–12× API 调用。规模约在 32B–70B 区间出现平台期，强推理底座往往比复杂编排更具决定性。',
-      [['调用次数难覆盖全部资源','不同方法的输入输出长度和并行性有差异。','补齐资源账本','横评同时记录 Token、成本、首字延迟与整段完成时间。'],
-       ['整体均值可能掩盖长尾收益','汇总分数不直接揭示哪些样本值得追加代理。','采用难度分层','按反讽、目标陌生度和证据跨度分层绘制预算—表现曲线。']],
-      '先看统一基座的实验设置，再查调用预算与模型规模曲线，用于选择基线。',
-      diagrams['systematic-comparison'])
+      diagrams['mabpd'])
   ].sort((a, b) => Number(b.isCore) - Number(a.isCore));
 })();
