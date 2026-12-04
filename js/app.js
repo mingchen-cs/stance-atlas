@@ -3,11 +3,11 @@
   const $ = selector => document.querySelector(selector);
   const byId = new Map(PAPERS.map(p => [p.id, p]));
   const groups = [
-    [2024, '静态与动态专家', ['cola', 'deem']],
-    [2025, '多路径、语用与对抗', ['mprf', 'pamr', 'zsmd']],
-    [2025, '幻觉核验、篇章与大小协同', ['mpvstance', 'joa-icl', 'cover']],
-    [2026, '认知解耦与自适应算力', ['msme', 'smart-d', PAPERS.find(p => p.shortName.startsWith('Systematic')).id]],
-    [2026, '多模态冲突、结构化辩论与 RL 路由', ['mm-stancedet', 'mabpd', 'stanceagent-r1']]
+    [2024,  "静态与动态专家", ['cola', 'deem']],
+    [2025,  "多路径、语用与辩论", ['mprf', 'pamr', 'zsmd', 'd2d']],
+    [2025,  "幻觉核验、篇章与大小协同", ['mpvstance', 'joa-icl', 'cover']],
+    [2026,  "认知解耦、反讽与自适应算力", ['msme', 'ram-sd', 'smart-d', PAPERS.find(p => p.shortName.startsWith('Systematic')).id]],
+    [2026,  "多模态冲突、结构化辩论与 RL", ['mm-stancedet', 'mabpd', 'dal', 'stanceagent-r1']]
   ];
   const evolution = groups.flatMap(group => group[2]);
   const search = $('#search');

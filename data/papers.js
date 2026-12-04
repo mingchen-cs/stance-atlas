@@ -182,7 +182,94 @@ window.StanceAtlas = window.StanceAtlas || {};
   ], [['input'], ['context'], ['batch'], ['verify'], ['aggregate'], ['output']],
   '低一致样本复判，持续低一致样本回退至加权聚合', 310);
 
+
+  const ramSd = pipeline([
+    stage('', io('input', '文本 + 语境')),
+    stage('1 · 检索锚定', node('retrieve', 'route', '上下文锚定', '相似正反例')),
+    stage('2 · 元规划', node('planner', 'route', 'Meta-Planner', '反讽类型与选路')),
+    stage('3 · 专精集成',
+      node('sentiment', 'expert', '情感极性', 'Agent'),
+      node('context', 'expert', '语境一致', 'Agent'),
+      node('rhetoric', 'expert', '修辞标记', 'Agent')),
+    stage('4 · 综合裁决', node('integrator', 'judge', 'Integrator', '证据融合')),
+    stage('', io('output', '反讽判定与解释'))
+  ]);
+  ramSd.nodes.push(box(node('memory', 'memory', '正反例记忆库'), 155, 224, 114, 48));
+  ramSd.edges.push(edge('memory', 'retrieve', {
+    ...dashed, fromSide: 'top', toSide: 'bottom', label: '正反例检索', labelPos: [212, 200]
+  }));
+  ramSd.rows.splice(1, 0, ['memory']);
+  ramSd.dashedMeaning = '正反例相似检索锚定语境';
+
+  const d2d = detail([
+    box(io('input', '社交文本 / 主张'), 10, 116, 110, 56),
+    box(node('profile', 'route', '动态领域画像', '角色与专家配置'), 146, 116, 124, 56),
+    box(node('opening', 'debate', '① 立论', '正反初始陈述'), 312, 62, 116, 54),
+    box(node('rebuttal', 'debate', '② 反驳', '针对论点质疑'), 454, 62, 116, 54),
+    box(node('free', 'debate', '③ 自由辩论 ⇄', '正反多轮交锋'), 312, 184, 116, 56),
+    box(node('closing', 'debate', '④ 结辩', '汇总核心论据'), 454, 184, 116, 56),
+    box(node('judge', 'judge', '五维裁判评估', '事实 · 信源 · 推理\n清晰 · 伦理'), 610, 108, 126, 72),
+    box(io('output', '判定与五维评分'), 758, 116, 94, 56)
+  ], [
+    edge('input', 'profile'),
+    edge('profile', 'opening', { via: [[284, 144], [284, 89]] }),
+    edge('opening', 'rebuttal'),
+    edge('rebuttal', 'free', {
+      fromSide: 'bottom', toSide: 'top', via: [[512, 150], [370, 150]],
+      label: '多轮追问', labelPos: [441, 150]
+    }),
+    edge('free', 'closing'),
+    edge('closing', 'judge', { via: [[596, 212], [596, 144]] }),
+    edge('judge', 'output')
+  ], [
+    group('stage1', '1 · 领域画像', 138, 78, 140, 102, ['profile']),
+    group('debate', '2 · 真实辩论赛四环节', 298, 22, 286, 246, ['opening', 'rebuttal', 'free', 'closing']),
+    group('stage3', '3 · 五维裁决', 602, 70, 142, 118, ['judge'])
+  ], [['input'], ['profile'], ['opening', 'rebuttal'], ['free', 'closing'], ['judge'], ['output']], '', 296);
+
+  const dal = detail([
+    box(io('input', '议题与初始立场'), 10, 76, 126, 56),
+    box(node('structure', 'route', '1. 辩论结构化', '抽象论证图构建'), 162, 76, 138, 56),
+    box(node('sft', 'expert', '2. 辩论模仿 SFT', '高质交锋轨迹'), 326, 76, 138, 56),
+    box(node('rl', 'debate', '3. 辩论感知 RL', '交锋与信念更新'), 490, 76, 144, 56),
+    box(io('output', '真辩手 LLM'), 688, 76, 156, 56),
+    box(node('res', 'judge', 'RES 反驳交锋度', '衡量正面回应对手'), 270, 236, 186, 48),
+    box(node('bgs', 'judge', 'BGS 信念治理度', '抑制盲从与固执'), 494, 236, 186, 48)
+  ], [
+    edge('input', 'structure'), edge('structure', 'sft'), edge('sft', 'rl'), edge('rl', 'output'),
+    edge('output', 'bgs', {
+      ...dashed, fromSide: 'bottom', toSide: 'right', via: [[766, 260]],
+      label: '评估辩论轨迹', labelPos: [766, 184], mobileNote: true
+    }),
+    edge('res', 'rl', {
+      ...dashed, fromSide: 'top', toSide: 'bottom', via: [[363, 174], [562, 174]],
+      label: 'RES / BGS 奖励反馈', labelPos: [452, 174], mobileNote: true
+    }),
+    edge('bgs', 'rl', {
+      ...dashed, fromSide: 'top', toSide: 'bottom', via: [[587, 174], [562, 174]],
+      noArrow: true, mobileNote: true
+    })
+  ], [
+    group('governance', '双指标闭环 · 治理伪辩论', 250, 198, 450, 98, ['res', 'bgs'], 'train')
+  ], [['input'], ['structure'], ['sft'], ['rl'], ['output'], ['res', 'bgs']],
+  'RES / BGS 双指标闭环反馈优化辩论 RL', 312);
+
   const diagrams = {
+    'ram-sd': {
+      card: overview(['io', '文本 + 语境'], ['route', '正反例检索', '记忆库锚定'],
+        ['expert', 'Meta-Planner', '动态选路 + 三专精'], ['judge', 'Integrator', '综合裁决反讽']),
+      detail: ramSd
+    },
+    d2d: {
+      card: overview(['io', '社交文本 / 主张'], ['route', '动态专家画像', '领域与角色分配'],
+        ['debate', '真实辩论四环节', '立论·反驳·自由·结辩'], ['judge', '五维裁决', '多维评分输出']),
+      detail: d2d
+    },
+    dal: {
+      card: overview(['io', '议题 + 论证图'], ['expert', '结构化与模仿', '论证图 + SFT'],
+        ['debate', '辩论感知 RL', 'RES / BGS 双指标'], ['io', '真辩手 LLM', '破除伪辩论']),
+      detail: dal
+    },
     mpvstance: {
       card: overview(['io', '文本 + 目标'], ['route', '初判与核验规划', '拟定核验问题'],
         ['debate', '五步多视角核验', 'RAG 知识锚定'], ['judge', '纠偏终判', '抑制幻觉']),
@@ -369,6 +456,81 @@ window.StanceAtlas = window.StanceAtlas || {};
   };
 
   window.StanceAtlas.PAPERS = [
+    paper('ram-sd', 'RAM-SD', 'RAM-SD: Retrieval-Augmented Multi-agent framework for Sarcasm Detection',
+      'RAM-SD：面向反讽检测的检索增强多智能体框架',
+      'Ziyang Zhou, Ziqi Liu, Yan Wang, Yiming Lin, Yangbin Chen',
+      '西交利物浦大学、南洋理工大学、中原工学院、吉林大学', 2026, 'ACL · Main', 'CCF-A',
+      'ACL 2026 主会论文（arXiv:2601.17002），ACL 属 CCF-A 类自然语言处理国际顶会。',
+      [arxiv('2601.17002')], false, '反讽与语用迁移', ['反讽检索', '元规划器', '专精集成'],
+      '反讽与阴阳怪气会直接反转字面情感与真实立场，单提示模型在缺乏语境参照时极易把“字面赞美实则反对”误判为支持立场。',
+      '先检索相似正反例锚定语境，由 Meta-Planner 判别反讽类型并动态选路，调度情感、语境与修辞专精 Agent 并行分析，再由 Integrator 综合裁决。',
+      [
+        ['正反例检索锚定', '从反讽与非反讽记忆库检索最相关正反例，为隐晦表达提供语用对比参照。'],
+        ['Meta-Planner 类型规划', '识别字面反差、语境冲突或修辞夸张等反讽类型，动态组合后续专精分析路径。'],
+        ['专精集成与 Integrator 裁决', '情感极性、语境一致性与修辞标记 Agent 并行举证，由 Integrator 综合输出判定；迁移到立场检测可直接作为前置反讽门控或升级 MSME 语用专家。']
+      ],
+      [{ name: 'IAC-V1', note: 'Reddit 政治辩论反讽' },
+       { name: 'IAC-V2', note: 'Reddit 扩展政治辩论反讽' },
+       { name: 'MUStARD', note: '多轮影视对话反讽' },
+       { name: 'SemEval-2018 (Task 3)', note: '英文推文反讽检测' }],
+      '在四项跨领域反讽基准上平均 Macro-F1 达 77.74%，较 GPT-4o CoC 基线提升 +7.01 个百分点；对立场检测头号痛点“反讽反转极性”具备即插即用迁移价值。',
+      [
+        ['反讽检测与目标立场尚未联合建模', '原框架只判别是否反讽，未显式绑定目标实体与支持/反对/中立极性。', '接入目标极性反转门控', '将反讽置信度与修辞证据送入立场裁决器，对高置信反讽样本触发目标极性复核。'],
+        ['检索库跨域泛化依赖样例质量', '新热点议题或垂直政治话题可能缺少相似正反例，检索噪声易干扰规划。', '跨目标语义重排与拒识', '引入议题相关性过滤与置信阈值，低匹配样本退回无检索语用分析。'],
+        ['四阶段全量触发推理开销偏高', '直白显式文本无需同时激活检索与三路专精 Agent。', '前置反讽信号分流', '用轻量分类器或情感-语境冲突初筛，仅对高疑反讽样本启动完整 RAM-SD 流程。']
+      ],
+      '重点读 Meta-Planner 选路机制与正反例检索消融，思考如何将其嵌入 COLA / MSME 解决反讽反转误判。',
+      diagrams['ram-sd']),
+    paper('d2d', 'D2D', 'Reformulating Misinformation Detection as a Real-World Debate with Large Language Models',
+      'D2D：将虚假信息检测重构为大语言模型真实世界辩论',
+      'Chen Han, Wenzhen Zheng, Xijin Tang',
+      '中国科学院大学、中科院数学与系统科学研究院', 2025, 'EMNLP · Main', 'CCF-B',
+      'EMNLP 2025 主会论文（2025.emnlp-main.764），EMNLP 主会属 CCF-B 类国际顶会。',
+      [acl('2025.emnlp-main.764'), '', 'https://github.com/hanshenmesen/Debate-to-Detect'], false, '结构化辩论迁移',
+      ['真实辩论赛', '动态专家画像', '五维评分'],
+      '常规多智能体辩论（如 COLA / ZSMD）流程松散、缺少固定交锋规程与结构化评分标准，容易退化为泛泛各说各话或黑盒投票。',
+      '先动态识别领域并分配专家画像，正反方按立论、反驳、自由辩论、结辩四环节赛制交锋，最后由裁判按五维指标综合打分裁决。',
+      [
+        ['动态领域与画像分配', '自动识别待测文本所属议题领域，为正反辩手与裁判动态配置对应专业角色画像。'],
+        ['真实辩论赛四环节', '严格遵循立论 → 反驳 → 自由辩论 ⇄ → 结辩规程，迫使双方围绕对方具体论点举证回应，可直接替代立场检测的松散辩论框架。'],
+        ['五维可解释裁决', '裁判从事实性、信源可靠性、推理质量、表达清晰度与伦理规范五维打分，输出可审计的裁决依据。']
+      ],
+      [{ name: 'Weibo21', note: '中文微博谣言与核实帖' },
+       { name: 'FakeNewsAMT', note: '英文多领域虚假新闻' },
+       { name: 'Celebrity', note: '英文名人新闻真伪检测' }],
+      '在中英文三项真实世界基准上系统验证了赛制化辩论与五维评分的有效性，为立场检测多方辩论提供可直接复用的流程模板与审计维度。',
+      [
+        ['二元真伪赛制缺少中立立场通道', '虚假信息仅分真/假双方，直接迁移到立场检测容易迫使中立样本偏向支持或反对。', '扩展三方赛制与中立否决', '引入中立观察员或保留“目标无关 / 证据不足”裁决分项，借鉴 MABPD 先筛中立样本。'],
+        ['四环节完整赛制 Token 成本较高', '逐条文本经历立论到结辩多轮交互，批量社交短文本吞吐受限。', '分歧触发赛制升级', '简单显式立场由单轮专家直判，仅对专家分歧或高争议样本启用四环节辩论。'],
+        ['五维评分权重需按立场任务校准', '新闻真实性偏重信源与伦理，而立场检测更依赖目标指向与语用推理。', '重构立场专用评分维度', '将裁判维度调整为目标相关性、原文锚定度、语用反讽识别与逻辑一致性。']
+      ],
+      '精读开源代码中的四环节 Prompt 编排与五维裁判量表，对比 COLA / MABPD 评估赛制约束对立场解释质量的增益。',
+      diagrams.d2d),
+    paper('dal', 'DAL', 'Debate-aware Learning Makes LLMs Genuine Debaters',
+      'DAL：辩论感知学习让大语言模型成为真正的辩手',
+      'Yufei Zhang, Kai Xiong, Yuxiong Yan, Bibo Cai, Xiao Ding, Bing Qin, Ting Liu',
+      '哈尔滨工业大学 SCIR、中关村实验室', 2026, 'EMNLP · Main', 'CCF-B',
+      'EMNLP 2026 主会论文（2026.emnlp-main.1907），EMNLP 主会属 CCF-B 类国际顶会。',
+      [acl('2026.emnlp-main.1907'), '', 'https://github.com/celtics07836/Debate-Aware-Learning'], false, '辩论训练与治理',
+      ['抽象论证理论', 'RES / BGS', '辩论感知 RL'],
+      '现有多智能体辩论普遍存在“伪辩论”顽疾——辩手要么忽视对手反驳各说各话，要么盲目谄媚妥协，严重拖累 COLA / ZSMD / MM-StanceDet 等辩论式立场框架上限。',
+      '基于抽象论证理论分三阶段训练：辩论结构化提示 → 高质交锋模仿 SFT → 辩论感知 RL，并以 RES 与 BGS 双指标闭环治理伪辩论。',
+      [
+        ['辩论结构化与模仿 SFT', '依据抽象论证理论将发言显式组织为攻击/支持关系，并用高质量真实交锋轨迹做 SFT 冷启动。'],
+        ['辩论感知强化学习（RL）', '在多轮辩论回放中同时奖励有效回应对手论点与合理信念更新，训练具备真实交锋能力的底座模型。'],
+        ['RES / BGS 双指标闭环治理', '用反驳交锋度（RES）检测是否直面质疑、用信念治理度（BGS）平衡固执与盲从，可直接迁移用于诊断和训练立场辩论智能体。']
+      ],
+      [{ name: 'αNLI', note: '溯因推理基准' }, { name: 'MMLU', note: '多学科综合知识' },
+       { name: 'LogiQA2', note: '逻辑推理评估' }, { name: 'e-CARE', note: '因果推理基准' },
+       { name: 'BIG-Bench', note: '逻辑演绎任务' }, { name: 'AR-LSAT', note: '分析推理测试' }],
+      '在六项推理基准上验证 DAL 显著提升真实反驳与理性修正能力；迁移至立场检测可从训练侧根治辩手谄媚与无效重复。',
+      [
+        ['推理基准客观真值强于主观立场', '逻辑题存在唯一正解，而社媒立场常含主观态度与模糊边界。', '引入立场软标签与不确定奖励', '在立场 RL 中结合标注者一致度设定软奖励，允许模糊语境保留中立。'],
+        ['双阶段 SFT + RL 训练成本高于零样本提示', '相比 COLA 纯提示编排，需额外构建结构化交锋轨迹与强化学习训练。', '蒸馏轻量化立场辩手', '用强模型经 DAL 产出的高 RES/BGS 立场辩论轨迹微调 7B–14B 开源底座。'],
+        ['RES / BGS 需防表面顺从或机械套话', '模型可能用模板化赞同/反驳话术刷高交锋分数却未引用新证据。', '绑定原文证据锚点核验', '结合 MABPD 非对称举证约束，要求有效反驳必须附带原文或背景新证据。']
+      ],
+      '重点看抽象论证形式化定义与 RES / BGS 指标，可与 StanceAgent-R1 的轨迹忠实 RL 对照研读。',
+      diagrams.dal),
     paper('mpvstance', 'MPVStance', 'MPVStance: Mitigating Hallucinations in Stance Detection with Multi-Perspective Verification',
       'MPVStance：基于多视角验证抑制立场检测大语言模型幻觉',
       'ZhaoDan Zhang, Zhao Zhang, Jin Zhang, Hui Xu, Xueqi Cheng',
